@@ -1,26 +1,40 @@
 #!/bin/bash
 
-DIRETORIO="${1:-}"
+DIRETORIOS=("$@")
 
-if [[ -z "$DIRETORIO" ]]; then
-    echo "Erro: informe o diretorio que sera monitorado."
-    echo "Uso: $0 <diretorio>"
+if [[ ${#DIRETORIOS[@]} -eq 0 ]]; then
+    echo "Erro: informe pelo menos um diretorio."
+    echo "Uso: $0 <diretorio1> <diretorio2> ... <diretorioN>"
     exit 1
 fi
 
-if [[ ! -d "$DIRETORIO" ]]; then
-    echo "Erro: o diretorio informado nao existe."
-    exit 2
-fi
+for i in "${!DIRETORIOS[@]}"; do
+
+    if [[ ! -d "${DIRETORIOS[$i]}" ]]; then
+        echo "Erro: o diretorio informado nao existe: ${DIRETORIOS[$i]}"
+        exit 2
+    fi
+
+    DIRETORIOS[$i]=$(realpath "${DIRETORIOS[$i]}")
+
+done
 
 declare -A ESTADO_ANTERIOR
 
-while IFS= read -r -d '' ARQUIVO; do
-    DATA=$(stat -c '%Y' "$ARQUIVO")
-    ESTADO_ANTERIOR["$ARQUIVO"]="$DATA"
-done < <(find "$DIRETORIO" -mindepth 1 -print0)
+for DIRETORIO in "${DIRETORIOS[@]}"; do
 
-echo "Monitoramento iniciado: $DIRETORIO"
+    while IFS= read -r -d '' ARQUIVO; do
+        DATA=$(stat -c '%Y' "$ARQUIVO")
+        ESTADO_ANTERIOR["$ARQUIVO"]="$DATA"
+    done < <(find "$DIRETORIO" -mindepth 1 -print0)
+
+done
+
+echo "Monitoramento iniciado:"
+for DIRETORIO in "${DIRETORIOS[@]}"; do
+    echo "- $DIRETORIO"
+done
+
 echo "Pressione Ctrl + C para encerrar."
 echo "----------------------------------------"
 
@@ -30,10 +44,14 @@ while true; do
 
     declare -A ESTADO_ATUAL
 
-    while IFS= read -r -d '' ARQUIVO; do
-        DATA=$(stat -c '%Y' "$ARQUIVO" 2>/dev/null) || continue
-        ESTADO_ATUAL["$ARQUIVO"]="$DATA"
-    done < <(find "$DIRETORIO" -mindepth 1 -print0)
+    for DIRETORIO in "${DIRETORIOS[@]}"; do
+
+        while IFS= read -r -d '' ARQUIVO; do
+            DATA=$(stat -c '%Y' "$ARQUIVO" 2>/dev/null) || continue
+            ESTADO_ATUAL["$ARQUIVO"]="$DATA"
+        done < <(find "$DIRETORIO" -mindepth 1 -print0)
+
+    done
 
     for ARQUIVO in "${!ESTADO_ATUAL[@]}"; do
 
@@ -55,7 +73,7 @@ while true; do
     done
 
     ESTADO_ANTERIOR=()
-    
+
     for ARQUIVO in "${!ESTADO_ATUAL[@]}"; do
         ESTADO_ANTERIOR["$ARQUIVO"]="${ESTADO_ATUAL[$ARQUIVO]}"
     done
