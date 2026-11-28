@@ -38,11 +38,33 @@ done
 echo "Pressione Ctrl + C para encerrar."
 echo "----------------------------------------"
 
+USUARIO=$(whoami)
+
+ID_USUARIO=$(curl -sG \
+    --data-urlencode "nm_usuario=$USUARIO" \
+    http://localhost:8000/api/v1/usuarios/id | jq -r '.id')
+
+if [[ -z "$ID_USUARIO" ]]; then
+    echo "Erro: nao foi possivel obter o ID do usuario."
+    exit 3
+fi
+
+enviar_notificacao() {
+
+    curl -s -X POST \
+        http://localhost:8000/api/v1/notificacoes \
+        -H "Content-Type: application/json" \
+        -d "{\"id_usuario\": $ID_USUARIO}"
+
+}
+
 while true; do
 
     sleep 2
 
     declare -A ESTADO_ATUAL
+
+    ALTERACAO=false
 
     for DIRETORIO in "${DIRETORIOS[@]}"; do
 
@@ -57,9 +79,11 @@ while true; do
 
         if [[ ! -v ESTADO_ANTERIOR["$ARQUIVO"] ]]; then
             echo "[CRIACAO] Novo arquivo ou diretorio: $ARQUIVO"
+            ALTERACAO=true
 
         elif [[ "${ESTADO_ATUAL[$ARQUIVO]}" != "${ESTADO_ANTERIOR[$ARQUIVO]}" ]]; then
             echo "[MODIFICACAO] Arquivo ou diretorio alterado: $ARQUIVO"
+            ALTERACAO=true
         fi
 
     done
@@ -68,9 +92,14 @@ while true; do
 
         if [[ ! -v ESTADO_ATUAL["$ARQUIVO"] ]]; then
             echo "[REMOCAO] Arquivo ou diretorio removido: $ARQUIVO"
+            ALTERACAO=true
         fi
 
     done
+
+    if [[ "$ALTERACAO" == true ]]; then
+        enviar_notificacao
+    fi
 
     ESTADO_ANTERIOR=()
 
